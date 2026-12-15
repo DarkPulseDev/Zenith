@@ -41,6 +41,11 @@ import com.etrisad.zenith.ui.components.TooltipArrowPosition
 import com.etrisad.zenith.ui.components.ZenithTooltipBox
 import com.etrisad.zenith.ui.theme.GSFlexSettings
 import com.etrisad.zenith.ui.theme.ZenithTheme
+import android.os.Build
+import android.os.PowerManager
+import com.etrisad.zenith.ui.theme.LocalLiquidGlassEnabled
+import com.etrisad.zenith.ui.theme.ProvideLiquidGlass
+import com.etrisad.zenith.ui.theme.liquidGlass
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -339,6 +344,13 @@ class SessionUsageOverlayManager(
             gravity = Gravity.TOP or Gravity.START
             x = session.x
             y = session.y
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (pm?.isPowerSaveMode != true) {
+                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    blurBehindRadius = 28
+                }
+            }
         }
 
         val composeView = ComposeView(context).apply {
@@ -351,6 +363,10 @@ class SessionUsageOverlayManager(
                     expressiveColors = userPrefs?.expressiveColors ?: false,
                     gsFlexSettings = userPrefs?.gsFlexSettings ?: GSFlexSettings()
                 ) {
+                    ProvideLiquidGlass(
+                        enabled = userPrefs?.liquidGlassEnabled ?: false,
+                        strength = userPrefs?.liquidGlassStrength ?: 8.5f
+                    ) {
                     SessionUsageHUD(
                         secondsLeftProvider = { if (session.isGoal) session.secondsElapsedState.intValue else session.secondsLeftState.intValue },
                         totalSecondsProvider = { session.totalSeconds },
@@ -398,7 +414,8 @@ class SessionUsageOverlayManager(
                             }
                         }
                     )
-                }
+                                    }
+}
             }
         }
 
@@ -857,8 +874,19 @@ fun SessionUsageHUD(
                     Box(
                         modifier = Modifier
                             .requiredSize(baseSize)
-                            .background(hudColors.surface, CircleShape)
-                            .clip(CircleShape),
+                            .then(
+                                if (LocalLiquidGlassEnabled.current) {
+                                    Modifier.liquidGlass(
+                                        shape = CircleShape,
+                                        tintAlpha = 0.24f,
+                                        borderWidth = 1.25.dp
+                                    )
+                                } else {
+                                    Modifier
+                                        .background(hudColors.surface, CircleShape)
+                                        .clip(CircleShape)
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         HUDProgress(
